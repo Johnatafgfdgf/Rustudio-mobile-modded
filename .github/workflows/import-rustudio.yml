@@ -1,31 +1,46 @@
-name: Import original Rustudio
+name: Import Rustudio Modded (phase 2)
 on:
   push:
     branches: [main]
+    paths: ['rustudio-modded.patch']
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: import-rustudio-modded
+  cancel-in-progress: false
 jobs:
   import:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - name: Mirror public Git repository (without running its code)
+      - name: Clone verified upstream and apply modded patch
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_REPO: ${{ github.repository }}
           BOOTSTRAP_SHA: ${{ github.sha }}
+          UPSTREAM_SHA: 0950d95e8aaf94e623dc0cec8b77136e3a9daf37
         shell: bash
         run: |
           set -euo pipefail
-          git clone --bare https://github.com/GoyDevv/Rustudio-Android.git "$RUNNER_TEMP/rustudio.git"
-          cd "$RUNNER_TEMP/rustudio.git"
+          git config --global credential.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+          git clone "https://github.com/$TARGET_REPO.git" "$RUNNER_TEMP/bootstrap"
+          git -C "$RUNNER_TEMP/bootstrap" checkout --detach "$BOOTSTRAP_SHA"
+          cd "$RUNNER_TEMP/bootstrap"
+          test -f rustudio-modded.patch || { echo "::error::Upload rustudio-modded.patch to repository root first."; exit 1; }
+          diff -u <(printf '%s\n' .github/workflows/import-rustudio.yml rustudio-modded.patch | sort) <(git ls-tree -r --name-only HEAD | sort)
+          git clone https://github.com/GoyDevv/Rustudio-Android.git "$RUNNER_TEMP/rustudio"
+          cd "$RUNNER_TEMP/rustudio"
+          git checkout --detach "$UPSTREAM_SHA"
+          git switch -c modded-import
+          git apply --check "$RUNNER_TEMP/bootstrap/rustudio-modded.patch"
+          git apply --index "$RUNNER_TEMP/bootstrap/rustudio-modded.patch"
+          git config user.name "Rustudio Modded"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Rustudio Mobile Modded phase 2: secure remote MCP"
+          (cd tools/remote-mcp && python3 -m unittest -v)
+          node --test tools/remote-mcp/cloudflare/worker.test.mjs tools/remote-mcp/sites/adapter.test.mjs
           git remote add destination "https://github.com/$TARGET_REPO.git"
-          git config --local credential.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
-          git push --force-with-lease=refs/heads/main:"$BOOTSTRAP_SHA" destination refs/heads/main:refs/heads/main
-          git push destination --all
-          git push destination --tags
-          expected="$(git rev-parse refs/heads/main)"
-          actual="$(git ls-remote destination refs/heads/main | cut -f1)"
-          test "$expected" = "$actual"
-          echo "Verified imported main: $actual"
+          git push --force-with-lease=refs/heads/main:"$BOOTSTRAP_SHA" destination HEAD:refs/heads/main
+          test "$(git rev-parse HEAD)" = "$(git ls-remote destination refs/heads/main | cut -f1)"
+          echo "Import verified. Run Android APK Build manually."
