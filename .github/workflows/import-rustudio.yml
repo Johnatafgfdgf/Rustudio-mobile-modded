@@ -1,0 +1,28 @@
+name: Import original Rustudio
+on:
+  push:
+    paths:
+      - '.github/workflows/import-rustudio.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mirror public Git repository (without running its code)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_REPO: ${{ github.repository }}
+          BOOTSTRAP_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --bare https://github.com/GoyDevv/Rustudio-Android.git "$RUNNER_TEMP/rustudio.git"
+          cd "$RUNNER_TEMP/rustudio.git"
+          git remote add destination "https://github.com/$TARGET_REPO.git"
+          git config --local credential.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+          git push --force-with-lease=refs/heads/main:"$BOOTSTRAP_SHA" destination refs/heads/main:refs/heads/main
+          git push destination --all
+          git push destination --tags
+          git ls-remote destination refs/heads/main
