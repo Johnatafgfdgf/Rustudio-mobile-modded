@@ -1,14 +1,14 @@
 name: Import original Rustudio
 on:
   push:
-    paths:
-      - '.github/workflows/import-rustudio.yml'
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   import:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Mirror public Git repository (without running its code)
         env:
@@ -25,4 +25,7 @@ jobs:
           git push --force-with-lease=refs/heads/main:"$BOOTSTRAP_SHA" destination refs/heads/main:refs/heads/main
           git push destination --all
           git push destination --tags
-          git ls-remote destination refs/heads/main
+          expected="$(git rev-parse refs/heads/main)"
+          actual="$(git ls-remote destination refs/heads/main | cut -f1)"
+          test "$expected" = "$actual"
+          echo "Verified imported main: $actual"
