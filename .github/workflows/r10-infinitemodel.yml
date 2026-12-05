@@ -1,0 +1,129 @@
+name: Rustudio R10 InfiniteModel ARM64
+on:
+  push:
+    branches: [r10-infinitemodel-build]
+    paths: ['Rustudio-R10.zip.part0','Rustudio-R10.zip.part1']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore exact R10 source
+        run: |
+          set -euo pipefail
+          cat Rustudio-R10.zip.part0 Rustudio-R10.zip.part1 > /tmp/r10.zip
+          echo '6fa204e8c0702767aca8e740607fb8bab96bafa47a7a8b76942d353a4cf3e94a  /tmp/r10.zip' | sha256sum -c
+          mkdir -p source
+          unzip -q /tmp/r10.zip -d source
+          test -f source/Cargo.toml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-33 build-tools;33.0.2'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld llvm pkg-config libasound2-dev libudev-dev zstd
+          cargo install --git https://github.com/rust-mobile/xbuild --rev e67b501cbe0e9ca5436c223aa7ec0fe5e27544d1 xbuild
+      - name: Compile Android Java bridge and test HTTPS
+        working-directory: source
+        run: |
+          set -euo pipefail
+          JAR="$ANDROID_HOME/platforms/android-33/android.jar"
+          D8="$ANDROID_HOME/build-tools/33.0.2/d8"
+          mkdir -p /tmp/java-classes /tmp/dex-out
+          javac --release 11 -classpath "$JAR" -d /tmp/java-classes crates/rustudio-android/java/com/logosforgestudios/rustudio/*.java
+          "$D8" --min-api 26 --lib "$JAR" --output /tmp/dex-out /tmp/java-classes/com/logosforgestudios/rustudio/*.class
+          cp /tmp/dex-out/classes.dex crates/rustudio-android/classes.dex
+          javac --release 11 -classpath /tmp/java-classes -d /tmp/java-classes crates/rustudio-android/tests/ChatGptHttpsTest.java
+          java -classpath /tmp/java-classes com.logosforgestudios.rustudio.ChatGptHttpsTest
+      - name: Build ARM64
+        working-directory: source
+        env:
+          CARGO_PROFILE_RELEASE_LTO: thin
+        run: |
+          x build -p rustudio-android --platform android --arch arm64 --format apk --release
+          test -f target/x/release/android/rustudio-android.apk
+      - name: Restore manifest entries and package
+        working-directory: source
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar -o /tmp/apktool.jar
+          RAW=target/x/release/android/rustudio-android.apk
+          java -jar /tmp/apktool.jar d -s -f "$RAW" -o /tmp/decoded
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          p='/tmp/decoded/AndroidManifest.xml'
+          ns='http://schemas.android.com/apk/res/android'
+          ET.register_namespace('android',ns)
+          a=lambda x:'{'+ns+'}'+x
+          t=ET.parse(p); root=t.getroot(); app=root.find('application')
+          q=root.find('queries')
+          if q is None:
+              q=ET.Element('queries');root.insert(list(root).index(app),q)
+          for name in ['android.support.customtabs.action.CustomTabsService','com.discord.socialsdk.rpc.IDiscordRpcService']:
+              it=ET.SubElement(q,'intent');ET.SubElement(it,'action',{a('name'):name})
+          ET.SubElement(q,'package',{a('name'):'com.discord'})
+          for act in app.findall('activity'):
+              if act.get(a('name'))=='com.discord.socialsdk.AuthenticationActivity':
+                  act.set(a('theme'),'@android:style/Theme.Translucent.NoTitleBar')
+          cls='com.logosforgestudios.rustudio.RustudioDocumentsProvider'
+          if not any(x.get(a('name'))==cls for x in app.findall('provider')):
+              x=ET.SubElement(app,'provider',{a('name'):cls,a('authorities'):'com.logosforgestudios.rustudio.documents',a('exported'):'true',a('grantUriPermissions'):'true',a('permission'):'android.permission.MANAGE_DOCUMENTS'})
+              ET.SubElement(ET.SubElement(x,'intent-filter'),'action',{a('name'):'android.content.action.DOCUMENTS_PROVIDER'})
+          cls='com.logosforgestudios.rustudio.DiscordPresenceService'
+          if not any(x.get(a('name'))==cls for x in app.findall('service')):
+              ET.SubElement(app,'service',{a('name'):cls,a('exported'):'false',a('foregroundServiceType'):'dataSync'})
+          t.write(p,encoding='utf-8',xml_declaration=True)
+          PY
+          java -jar /tmp/apktool.jar b --use-aapt2 /tmp/decoded -o /tmp/manifest.apk
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('target/x/release/android/rustudio-android.apk') as src, zipfile.ZipFile('/tmp/manifest.apk') as m, zipfile.ZipFile('/tmp/r10-unsigned.apk','w') as out:
+              for n in src.namelist():
+                  if n.startswith('META-INF/') and (n.endswith(('.SF','.RSA','.DSA','.EC')) or n=='META-INF/MANIFEST.MF'):continue
+                  data=m.read(n) if n=='AndroidManifest.xml' else src.read(n)
+                  out.writestr(n,data,compress_type=zipfile.ZIP_STORED if n.endswith(('.so','.arsc','.dex')) else zipfile.ZIP_DEFLATED)
+          PY
+      - name: Sign and verify APK
+        env:
+          SIGNING_PEM: ${{ secrets.ANDROID_SIGNING_PEM }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          BT="$ANDROID_HOME/build-tools/33.0.2"
+          if [ -n "${SIGNING_PEM:-}" ]; then
+            umask 077
+            printf '%s\n' "$SIGNING_PEM" > /tmp/signing.pem
+            openssl pkcs12 -export -in /tmp/signing.pem -inkey /tmp/signing.pem -out /tmp/signing.p12 -name rustudio -passout pass:rustudio_ci
+            FINAL=dist/Rustudio-R10-InfiniteModel-arm64.apk
+            "$BT/zipalign" -p -f 4 /tmp/r10-unsigned.apk "$FINAL"
+            "$BT/apksigner" sign --ks /tmp/signing.p12 --ks-type PKCS12 --ks-pass pass:rustudio_ci --key-pass pass:rustudio_ci "$FINAL"
+            rm -f /tmp/signing.pem /tmp/signing.p12
+          else
+            echo 'WARNING: Test signature, not an in-place update of R9.' > dist/INSTALLATION-WARNING.txt
+            keytool -genkeypair -keystore /tmp/test.jks -storepass android -keypass android -alias ci -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=Rustudio R10 test'
+            FINAL=dist/Rustudio-R10-InfiniteModel-TEST-arm64.apk
+            "$BT/zipalign" -p -f 4 /tmp/r10-unsigned.apk "$FINAL"
+            "$BT/apksigner" sign --ks /tmp/test.jks --ks-pass pass:android --key-pass pass:android "$FINAL"
+            rm -f /tmp/test.jks
+          fi
+          "$BT/apksigner" verify --verbose --print-certs "$FINAL" | tee dist/signature.txt
+          unzip -tq "$FINAL"
+          unzip -Z1 "$FINAL" | grep '^lib/arm64-v8a/.*\.so$'
+          sha256sum "$FINAL" > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rustudio-R10-InfiniteModel-arm64
+          path: dist/
+          if-no-files-found: error
