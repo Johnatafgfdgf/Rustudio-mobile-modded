@@ -9,7 +9,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -qq && sudo apt-get install -y blender
+      - run: sudo apt-get update -qq && sudo apt-get install -y blender libegl1 libgl1-mesa-dri
       - name: Render irregular tapered wind ribbons
         run: |
           mkdir -p wind-preview
@@ -20,8 +20,8 @@ jobs:
           out=Path.cwd()/'wind-preview'
           bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
           s=bpy.context.scene
-          s.render.engine='BLENDER_EEVEE' if 'BLENDER_EEVEE' in s.render.bl_rna.properties['engine'].enum_items.keys() else 'BLENDER_EEVEE_NEXT'
-          s.render.resolution_x=800;s.render.resolution_y=500;s.render.resolution_percentage=100
+          s.render.engine='CYCLES';s.cycles.device='CPU';s.cycles.samples=12;s.cycles.use_denoising=True
+          s.render.resolution_x=640;s.render.resolution_y=400;s.render.resolution_percentage=100
           if hasattr(s,'eevee'): s.eevee.taa_render_samples=16
           def mat(name,c,emission=False):
               m=bpy.data.materials.new(name);m.diffuse_color=(*c,1);m.use_nodes=True
