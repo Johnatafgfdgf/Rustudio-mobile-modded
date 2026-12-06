@@ -1,0 +1,16 @@
+name: Blender headless diagnostic
+on:
+  push:
+    branches: [blender-headless-test]
+    paths: ['.github/workflows/blender-headless-test.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Install Blender
+        run: sudo apt-get update -qq && sudo apt-get install -y blender
+      - name: Check Blender
+        run: blender -b --factory-startup --python-expr "import bpy; print('BLENDER_OK', bpy.app.version_string)"
