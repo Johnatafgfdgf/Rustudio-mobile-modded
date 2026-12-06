@@ -1,4 +1,4 @@
-name: Blender headless diagnostic
+name: Blender asset production
 on:
   push:
     branches: [blender-headless-test]
@@ -6,11 +6,22 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 22
     steps:
+      - uses: actions/checkout@v4
       - name: Install Blender
         run: sudo apt-get update -qq && sudo apt-get install -y blender
-      - name: Check Blender
-        run: blender -b --factory-startup --python-expr "import bpy; print('BLENDER_OK', bpy.app.version_string)"
+      - name: Generate original assets with scanned PBR maps
+        run: blender -b --factory-startup --python-exit-code 1 --python blender_assets/build.py
+      - name: Archive models and previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medieval-asset-build
+          path: |
+            output/
+            blender_assets/build.py
+          if-no-files-found: warn
+          retention-days: 7
