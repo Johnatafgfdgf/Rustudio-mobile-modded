@@ -11,7 +11,7 @@ def fetch(url):
 def maps(asset):
     info=json.loads(fetch("https://api.polyhaven.com/files/"+asset))
     out={}
-    for kind,keys in {"color":["Diffuse","diffuse"],"normal":["nor_gl"],"rough":["Rough","roughness"]}.items():
+    for kind,keys in {"color":["Diffuse","diffuse","coll1"],"normal":["nor_gl"],"rough":["Rough","roughness"]}.items():
         key=next((k for k in info if k.lower() in [x.lower() for x in keys]),None)
         if not key: raise RuntimeError("Missing map "+asset+" "+kind)
         sizes=info[key]; fmt=sizes.get("2k") or sizes.get("1k")
