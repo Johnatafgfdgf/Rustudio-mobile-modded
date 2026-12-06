@@ -101,20 +101,22 @@ for scenario,clip,asset in [('door_normal','door_push','01_Door'),('door_running
         if scenario.startswith('door'):
             ang=math.radians(95)*smooth((t-.25)/.55);pivot=V((-1.725,0,0));D=trans(pivot)@yaw(ang)@trans(-pivot)
             for o in moving:o.matrix_world=toB(D)@originals[o]
-            hr=D@V((.78,3.165,.471));out=yaw(ang).to_3x3()@V((0,0,1));root=stance(hr,out,1.55,1.12)
+            hr=D@V((.78,3.165,.471));out=yaw(ang).to_3x3()@V((0,0,1));root=stance(hr,out,1.78,1.12)
         elif scenario=='drawer':
             d=1.03*smooth((t-.26)/.54)
             for o in moving:o.matrix_world=Matrix.Translation((0,d,0))@originals[o]
             hr=V((-1.266,2.451,-1.269-d));root=stance(hr,V((0,0,-1)),1.5,.84)
         elif scenario=='shelf':
-            hr=V((-.35,3.55,.60));root=stance(hr,V((0,0,1)),1.15,.88);hr+=V((0,0,.52*smooth((t-.30)/.32)))
+            hr=V((-.35,3.55,.82));root=stance(hr,V((0,0,1)),1.48,.88)
+            pull=.52*smooth((t-.30)/.32);root.translation+=V((0,0,pull*.85));hr+=V((0,0,pull))
+            if t>.62:hr=None
         elif scenario=='chair':
             # The runtime first turns, then backs toward this seat; this samples only the final descent.
-            root=trans((0,3,.12+1.18*(1-smooth(t))))@yaw(pi)
-            hr=V((-1.04,2.06,.37));hl=V((1.04,2.06,.37));ds=(3-(1.60+1))/1.08
+            root=trans((0,3,.68+1.22*(1-smooth((t-.20)/.80))))@yaw(pi)
+            hr=V((-1.04,2.10,.70));hl=V((1.04,2.10,.70));ds=(3-(1.60+1.48))/1.08
         else:
-            edge=V((0,3.27,1.245));root=stance(edge,V((0,0,1)),1.42,0)
-            hr=V((1.04,3.31,1.065));hl=V((-1.04,3.31,1.065))
+            edge=V((0,3.27,1.245));root=stance(edge,V((0,0,1)),1.62,0)
+            hr=V((1.04,3.31,1.22));hl=V((-1.04,3.31,1.22))
             b=smooth((t-.22)/.26)*(1-smooth((t-.64)/.24));bend=math.radians(38)*b;drop=.12*b
         bpy.context.view_layer.update();P=pose(r,root,hr,hl,drop,bend,ds)
         mesh=bvh(objects);hits=[n for n,m in P.items() if mesh.overlap(body_bvh(n,m))]
