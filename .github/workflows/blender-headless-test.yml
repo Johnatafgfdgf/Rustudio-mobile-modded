@@ -13,12 +13,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Blender
         run: sudo apt-get update -qq && sudo apt-get install -y blender python3-numpy python3-pil
-      - name: Generate refined original assets
+      - name: Generate geometry revision 3
         run: blender -b --factory-startup --python-exit-code 1 --python blender_assets/build.py
       - name: Archive game formats and previews
         uses: actions/upload-artifact@v4
         with:
-          name: medieval-game-assets
+          name: medieval-game-assets-v3
           path: |
             output/**/*.obj
             output/**/*.mtl
@@ -32,6 +32,6 @@ jobs:
       - name: Archive editable source files
         uses: actions/upload-artifact@v4
         with:
-          name: medieval-blender-sources
+          name: medieval-blender-sources-v3
           path: output/**/*.blend
           retention-days: 7
