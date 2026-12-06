@@ -1,0 +1,21 @@
+name: Library expansion V21 final
+on:
+  push:
+    branches: [blender-headless-test]
+    paths: ['.github/workflows/library-expansion-v21-final.yml','blender_assets/expansion_v21_final.py']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y blender python3-numpy python3-pil
+      - run: ONLY=07,08,09,10 blender -b --factory-startup --python-exit-code 1 --python blender_assets/expansion_v21_final.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: library-expansion-v21-final
+          path: expansion_v21_final/
+          retention-days: 7
