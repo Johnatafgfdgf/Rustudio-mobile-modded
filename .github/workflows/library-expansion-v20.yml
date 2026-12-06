@@ -1,0 +1,21 @@
+name: Library expansion V20
+on:
+  push:
+    branches: [blender-headless-test]
+    paths: ['.github/workflows/library-expansion-v20.yml','blender_assets/expansion_v20.py']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y blender python3-numpy python3-pil
+      - run: blender -b --factory-startup --python-exit-code 1 --python blender_assets/expansion_v20.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: library-expansion-v20
+          path: expansion/
+          retention-days: 7
