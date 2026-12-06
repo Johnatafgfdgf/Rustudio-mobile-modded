@@ -20,7 +20,7 @@ jobs:
           out=Path.cwd()/'wind-preview'
           bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
           s=bpy.context.scene
-          s.render.engine='BLENDER_EEVEE' if bpy.app.version < (4,2,0) else 'BLENDER_EEVEE_NEXT'
+          s.render.engine='BLENDER_EEVEE' if 'BLENDER_EEVEE' in s.render.bl_rna.properties['engine'].enum_items.keys() else 'BLENDER_EEVEE_NEXT'
           s.render.resolution_x=800;s.render.resolution_y=500;s.render.resolution_percentage=100
           if hasattr(s,'eevee'): s.eevee.taa_render_samples=16
           def mat(name,c,emission=False):
@@ -69,8 +69,10 @@ jobs:
               for o in gusts:bpy.data.objects.remove(o,do_unlink=True)
           bpy.ops.wm.save_as_mainfile(filepath=str(out/'wind-preview.blend'))
           PY
-          blender -b -t 2 -P /tmp/wind.py
+          blender -b -t 2 --python-exit-code 1 -P /tmp/wind.py
+          test -s wind-preview/dash.png && test -s wind-preview/vault.png && test -s wind-preview/boost.png
       - uses: actions/upload-artifact@v4
         with:
           name: movement-wind-preview
           path: wind-preview/
+          if-no-files-found: error
