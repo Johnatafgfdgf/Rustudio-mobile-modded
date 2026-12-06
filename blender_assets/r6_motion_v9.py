@@ -40,7 +40,7 @@ def cube(n,loc,size,mat):
     bpy.ops.mesh.primitive_cube_add(size=1,location=bv(loc));o=bpy.context.object;o.name=n;o.dimensions=(size[0],size[2],size[1]);o.data.materials.append(mat);return o
 for n,(p,size,label) in parts.items():
     o=cube(label,p,size,shirt if n=="Body" else pants if "Hip" in n else skin)
-    world=o.matrix_world.copy();o.parent=rig;o.parent_type='BONE';o.parent_bone=n;o.matrix_world=world
+    bpy.context.view_layer.update();world=o.matrix_world.copy();o.parent=rig;o.parent_type='BONE';o.parent_bone=n;o.matrix_world=world
 scene=bpy.context.scene;scene.render.fps=30;scene.frame_start=1;scene.frame_end=61
 channels=["drop","gripR","gripL"]
 baked={};acts={}
@@ -77,10 +77,14 @@ for name,keys in clips.items():
 (OUT/"motion.json").write_text(json.dumps({"fps":30,"samples":61,"channels":channels,"joints":list(joints),"clips":baked},separators=(',',':')))
 (OUT/"keyframes.json").write_text(json.dumps(clips,indent=2))
 rig.animation_data.action=acts["blow"];scene.frame_set(32)
+bpy.context.view_layer.update()
+for n,(p,size,label) in parts.items():
+    o=bpy.data.objects[label]
+    assert max(abs(o.matrix_world.to_scale()[i]-(size[0],size[2],size[1])[i]) for i in range(3))<.001,(label,o.matrix_world.to_scale()[:])
 bpy.ops.wm.save_as_mainfile(filepath=str((OUT/"R6_Motor6D_Motion.blend").resolve()))
 # Render the actual keyed standard R6 poses in Blender (without the runtime contact correction).
 # Contact targets and furniture are represented separately in the runtime geometry tests.
-bpy.ops.object.camera_add(location=(9,-12,7));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,2.5))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.type='ORTHO';cam.data.ortho_scale=6.5;scene.camera=cam
+bpy.ops.object.camera_add(location=(9,12,7));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,2.5))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.type='ORTHO';cam.data.ortho_scale=6.5;scene.camera=cam
 scene.render.engine='CYCLES';scene.cycles.samples=6;scene.cycles.use_denoising=True;scene.world.color=(.3,.3,.3)
 for loc,power,col in [((4,-4,7),700,(1,.87,.72)),((-4,4,6),650,(.78,.88,1))]:
     bpy.ops.object.light_add(type='AREA',location=loc);l=bpy.context.object;l.rotation_euler=(Vector((0,0,2.5))-l.location).to_track_quat('-Z','Y').to_euler();l.data.energy=power;l.data.size=5;l.data.color=col
@@ -92,5 +96,5 @@ scene.render.resolution_x=320;scene.render.resolution_y=320;scene.render.resolut
 for name in ["door_pull","drawer_open","sit","stand","blow","book"]:
     rig.animation_data.action=acts[name]
     for f in [1,15,31,49,61]:
-        scene.frame_set(f);scene.render.filepath=str((OUT/(name+"_%02d.png"%f)).resolve());bpy.ops.render.render(write_still=True)
+        scene.frame_set(f);bpy.context.view_layer.update();scene.render.filepath=str((OUT/(name+"_%02d.png"%f)).resolve());bpy.ops.render.render(write_still=True)
 print("V9_COMPLETE",flush=True)
