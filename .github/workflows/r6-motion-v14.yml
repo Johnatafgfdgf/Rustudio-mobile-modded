@@ -1,0 +1,29 @@
+name: R6 motion V14
+on:
+  push:
+    branches: [blender-headless-test]
+    paths: ['.github/workflows/r6-motion-v14.yml','blender_assets/r6_motion_v14.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y blender python3-numpy
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: medieval-game-assets-v4
+          run-id: 47600642666
+          github-token: ${{ github.token }}
+          path: furniture
+      - run: blender -b --factory-startup --python-exit-code 1 --python blender_assets/r6_motion_v14.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r6-motion-v14
+          path: motion_v14/
+          retention-days: 7
