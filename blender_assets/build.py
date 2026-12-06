@@ -21,6 +21,13 @@ def maps(asset):
         out[kind]=str(path)
     return out
 sources={a:maps(a) for a in ["fine_grained_wood","wood_table_worn","brown_leather","leather_red_02"]}
+# Artistic grading of real scanned color maps, keeping the originals untouched.
+from PIL import Image
+for a, factors in {"fine_grained_wood":(.67,.56,.47),"wood_table_worn":(.73,.62,.52),"brown_leather":(.76,.65,.53),"leather_red_02":(.75,.39,.43)}.items():
+    p=pathlib.Path(sources[a]["color"]); im=Image.open(p).convert("RGB")
+    bands=[b.point([round(i*k) for i in range(256)]) for b,k in zip(im.split(),factors)]
+    q=p.with_name(p.stem+"_graded.jpg"); Image.merge("RGB",bands).save(q,quality=95)
+    sources[a]["color"]=str(q)
 (ROOT/"TEXTURE_SOURCES.txt").write_text("\n".join("https://polyhaven.com/a/"+a+" | CC0" for a in sources))
 def mat(name,color,rough=.5,metal=0,asset=None):
     m=bpy.data.materials.new(name);m.diffuse_color=(*color,1);m.use_nodes=True
@@ -102,7 +109,7 @@ def lathe(n,p,profile,m,N=40,drips=False):
         for i in range(N):
             t=2*pi*i/N
             z1=z
-            if drips and j>0:z1+=.012*sin(t*5+j*.5)+.007*cos(t*11)
+            if drips and j>0:z1+=.0035*sin(t*5+j*.5)+.0015*cos(t*11)
             v.append((p[0]+r*cos(t),p[1]+r*sin(t),p[2]+z1))
     for j in range(len(profile)-1):
         for i in range(N):a=j*N+i;b=j*N+(i+1)%N;f.append((a,b,b+N,a+N))
@@ -203,9 +210,13 @@ def chair():
             lathe("Turned_Foot",(x,y,0),[(.039,0),(.047,.025),(.026,.07),(.039,.12),(.048,.17)],wood)
     box("Seat_Joinery",(0,0,.24),(.76,.75,.17),wood,.055)
     box("Seat_Cushion",(0,-.055,.40),(.64,.66,.19),leather,.085)
+    pts=[]
+    for cx,cy,start in [(.24,.195,0),(-.24,.195,90),(-.24,-.305,180),(.24,-.305,270)]:
+        pts.extend([(cx+.068*cos(math.radians(start+i*90/12)),cy+.068*sin(math.radians(start+i*90/12)),.417) for i in range(13)])
+    tube("Seat_Piping",pts,.008,brown,True)
     padded_back()
     for x in [-.38,.38]:
-        box("Arm_Base",(x,0,.48),(.12,.68,.27),leather,.055)
+        box("Arm_Base",(x,0,.505),(.16,.68,.32),leather,.065)
         # upholstered rolled arms, smoothly tapered through a custom sweep
         vs=[];fs=[];N=28;M=24
         for j in range(M+1):
@@ -278,11 +289,11 @@ def export(name,fn):
     (d/"manifest.json").write_text(json.dumps(stats,indent=2))
     box("Studio_Floor",(center.x,center.y,lo.z-.055),(s*5,s*5,.1),floor,.01)
     cam=camera_at(center+Vector((s*1.45,-s*2.6,s*.9)),center);cam.data.ortho_scale=s*1.45
-    light(center+Vector((s,-s*2,s*2.1)),center,450*s*s,s*1.6,(1,.82,.64))
+    light(center+Vector((s,-s*2,s*2.1)),center,350*s*s,s*1.6,(1,.80,.60))
     light(center+Vector((-s*1.6,-s*.7,s)),center,220*s*s,s*1.1,(.76,.85,1))
     light(center+Vector((s*.8,s*1.5,s*1.6)),center,380*s*s,s,(1,.67,.42))
     scene=bpy.context.scene;scene.render.engine="CYCLES";scene.cycles.samples=16;scene.cycles.use_denoising=True
-    scene.world.color=(.13,.13,.13);scene.render.resolution_x=720;scene.render.resolution_y=720;scene.render.resolution_percentage=100
+    scene.world.color=(.085,.085,.085);scene.render.resolution_x=720;scene.render.resolution_y=720;scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG";scene.render.filepath=str(d/"front.png");bpy.ops.render.render(write_still=True)
     cam.location=center+Vector((-s*1.45,s*2.6,s*.9));cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
     scene.render.filepath=str(d/"back.png");bpy.ops.render.render(write_still=True)
