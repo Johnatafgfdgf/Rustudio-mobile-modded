@@ -1,0 +1,74 @@
+name: Movement V17 modeled wind
+on:
+  push:
+    branches: [movement-wind-v16]
+    paths: ['.github/workflows/movement-wind-v17.yml']
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: sudo apt-get update -qq && sudo apt-get install -y blender libegl1 libgl1-mesa-dri
+      - run: |
+          mkdir -p wind-preview
+          cat > /tmp/wind17.py <<'PY'
+          import bpy, math
+          from mathutils import Vector
+          from pathlib import Path
+          out=Path.cwd()/'wind-preview'
+          bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+          s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.device='CPU';s.cycles.samples=12;s.cycles.use_denoising=True
+          s.render.resolution_x=720;s.render.resolution_y=480;s.render.resolution_percentage=100
+          s.world.color=(.25,.25,.25)
+          def mat(name,c):
+              m=bpy.data.materials.new(name);m.diffuse_color=(*c,1);m.use_nodes=True
+              m.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(*c,1);return m
+          ground=mat('Ground',(.16,.19,.24));body=mat('R6 proxy',(.20,.34,.45))
+          def cube(n,p,size,m):
+              bpy.ops.mesh.primitive_cube_add(size=1,location=p);o=bpy.context.object;o.name=n;o.dimensions=size;o.data.materials.append(m);return o
+          cube('ground',(0,0,-.15),(40,40,.3),ground)
+          proxy=[cube('torso',(0,0,3),(2,1,2),body),cube('head',(0,0,4.5),(1.1,1,1),body)]
+          for x in [-1.5,1.5]: proxy.append(cube('arm',(x,0,3),(1,1,2),body))
+          for x in [-.5,.5]: proxy.append(cube('leg',(x,0,1),(1,1,2),body))
+          bpy.ops.object.camera_add(location=(9,-13,8));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,2.5))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.type='ORTHO';cam.data.ortho_scale=10;s.camera=cam
+          bpy.ops.object.light_add(type='AREA',location=(3,-5,10));bpy.context.object.data.energy=1600;bpy.context.object.data.size=9
+          def wisp(k,center,d,up,length,height,u,alpha):
+              angle=[1.75,2.42,1.15][k];verts=[];alphas=[];faces=[]
+              for i in range(29):
+                  t=i/28;theta=(t-.5)*angle;x=math.sin(theta);y=1-math.cos(theta)
+                  half=.155*(.008+.992*math.sin(math.pi*t)**.85)*(1.14-.34*t)
+                  for j in range(5):
+                      q=(j-2)/2;h=half*q
+                      verts.append((x-math.sin(theta)*h,y+math.cos(theta)*h))
+                      alphas.append(math.sin(math.pi*t)**.55*(1-q*q)*.92)
+              for i in range(28):
+                  for j in range(4):
+                      v=i*5+j;faces.extend([(v,v+5,v+6),(v,v+6,v+1)])
+              lo=[min(p[i] for p in verts) for i in range(2)];hi=[max(p[i] for p in verts) for i in range(2)]
+              d=Vector(d).normalized();up=Vector(up);up=(up-d*up.dot(d)).normalized()
+              scale=.68+.56*u;opacity=(1-alpha)*min(1,u/.18)*(1-u)**1.3
+              coords=[Vector(center)+d*((x-lo[0])/(hi[0]-lo[0])-.5)*length*scale+up*((y-lo[1])/(hi[1]-lo[1])-.5)*height*(.70+.60*u) for x,y in verts]
+              mesh=bpy.data.meshes.new('wind mesh');mesh.from_pydata(coords,[],faces);mesh.update()
+              col=mesh.color_attributes.new(name='soft_edge',type='FLOAT_COLOR',domain='POINT')
+              for j,a in enumerate(alphas):col.data[j].color=(a,a,a,1)
+              m=bpy.data.materials.new('soft wind');m.use_nodes=True;n=m.node_tree.nodes;n.clear();l=m.node_tree.links
+              o=n.new('ShaderNodeOutputMaterial');mix=n.new('ShaderNodeMixShader');trans=n.new('ShaderNodeBsdfTransparent');em=n.new('ShaderNodeEmission');em.inputs[0].default_value=(.80,.90,.96,1);em.inputs[1].default_value=.85
+              attr=n.new('ShaderNodeVertexColor');attr.layer_name='soft_edge';mul=n.new('ShaderNodeMath');mul.operation='MULTIPLY';mul.inputs[1].default_value=opacity
+              l.new(attr.outputs['Color'],mul.inputs[0]);l.new(mul.outputs[0],mix.inputs[0]);l.new(trans.outputs[0],mix.inputs[1]);l.new(em.outputs[0],mix.inputs[2]);l.new(mix.outputs[0],o.inputs[0])
+              ob=bpy.data.objects.new('Wind wisp',mesh);s.collection.objects.link(ob);ob.data.materials.append(m);return ob
+          for frame,u in enumerate([.17,.42,.72]):
+              objs=[]
+              for i,(p,d,up,length,height) in enumerate([((-.8,-.3,1.1),(0,-1,0),(0,0,1),1.8,.72),((.7,-.5,1.9),(.15,-1,0),(0,0,1),1.45,.66),((-.5,-.9,3.1),(.2,-1,.15),(0,0,1),1.15,.54)]):
+                  p=Vector(p)+Vector((0,-.45*u,.15*u))
+                  objs.append(wisp(i,p,d,up,length,height,u,.48))
+              s.render.filepath=str(out/('phase_%d.png'%frame));bpy.ops.render.render(write_still=True)
+              if frame==1:bpy.ops.wm.save_as_mainfile(filepath=str(out/'wind_v17.blend'))
+              for ob in objs:bpy.data.objects.remove(ob,do_unlink=True)
+          PY
+          blender -b -t 2 --python-exit-code 1 -P /tmp/wind17.py
+          test -s wind-preview/phase_0.png && test -s wind-preview/phase_1.png && test -s wind-preview/phase_2.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: movement-wind-v17
+          path: wind-preview/
+          if-no-files-found: error
