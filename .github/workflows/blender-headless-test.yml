@@ -12,7 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Blender
-        run: sudo apt-get update -qq && sudo apt-get install -y blender
+        run: sudo apt-get update -qq && sudo apt-get install -y blender python3-numpy python3-pil
+      - name: Verify exporter dependencies
+        run: blender -b --factory-startup --python-exit-code 1 --python-expr "import bpy,numpy; print(bpy.app.version_string,numpy.__version__)"
       - name: Generate original assets with scanned PBR maps
         run: blender -b --factory-startup --python-exit-code 1 --python blender_assets/build.py
       - name: Archive models and previews
