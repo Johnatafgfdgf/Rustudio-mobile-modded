@@ -13,17 +13,25 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Blender
         run: sudo apt-get update -qq && sudo apt-get install -y blender python3-numpy python3-pil
-      - name: Verify exporter dependencies
-        run: blender -b --factory-startup --python-exit-code 1 --python-expr "import bpy,numpy; print(bpy.app.version_string,numpy.__version__)"
-      - name: Generate original assets with scanned PBR maps
+      - name: Generate refined original assets
         run: blender -b --factory-startup --python-exit-code 1 --python blender_assets/build.py
-      - name: Archive models and previews
-        if: always()
+      - name: Archive game formats and previews
         uses: actions/upload-artifact@v4
         with:
-          name: medieval-asset-build
+          name: medieval-game-assets
           path: |
-            output/
+            output/**/*.obj
+            output/**/*.mtl
+            output/**/*.glb
+            output/**/*.png
+            output/**/*.json
+            output/textures/
+            output/TEXTURE_SOURCES.txt
             blender_assets/build.py
-          if-no-files-found: warn
+          retention-days: 7
+      - name: Archive editable source files
+        uses: actions/upload-artifact@v4
+        with:
+          name: medieval-blender-sources
+          path: output/**/*.blend
           retention-days: 7
