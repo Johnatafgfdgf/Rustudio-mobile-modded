@@ -235,7 +235,10 @@ def desk():
     bx("Static","BookBottom",(0,-.035,.882),(.355,.276,.014),leather,.003)
     bx("Static","BookSpine",(-.168,-.035,.91),(.025,.27,.055),brown,.008)
     bx("Cover","BookCover",(0,-.035,.936),(.355,.276,.015),leather,.003)
-    rose("Cover","CoverMedallion",0,-.035,.945,.035,brass) if False else None
+    bx("Cover","TitlePlaque",(0,-.035,.945),(.13,.07,.004),brass,.003)
+    bx("Cover","TitleInset",(0,-.035,.9475),(.115,.055,.0015),brown,.001)
+    for x in [-.151,.151]:
+        for y in [-.151,.081]:bx("Cover","CornerFitting",(x,y,.945),(.027,.027,.005),brass,.003)
     for x in [-.14,.14]:
         bx("Cover","GiltBorder",(x,-.035,.945),(.003,.22,.002),brass,.0005)
     for y in [-.145,.075]:bx("Cover","GiltBorder",(0,y,.945),(.28,.003,.002),brass,.0005)
@@ -275,10 +278,10 @@ def ladder():
         beam("Ladder","Stile",(x,yy(.08),.08),(x,yy(2.27),2.27),.048,wood)
         beam("Ladder","BrassInlay",(x,yy(.1)-.039,.1),(x,yy(2.23)-.039,2.23),.005,brass)
         # Wheel hubs, retained guide hooks and axles connect the ladder to the rail.
-        for label,y,z,r in [("Roller",-.21,2.25,.055),("FootWheel",yy(.055),.055,.055)]:
-            bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=r,depth=.044,location=(x,y,z),rotation=(0,pi/2,0))
+        for label,y,z,r in [("Roller",-.21,2.313,.040),("FootWheel",yy(.055),.055,.055)]:
+            bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=r,depth=.044,location=(x,y,z),rotation=((pi/2,0,0) if label=="Roller" else (0,pi/2,0)))
             o=bpy.context.object;o.name="Ladder__"+label;o["group"]="Ladder";setmat(o,iron);bevel(o,.004);uv(o)
-            ball("Ladder","Axle",(x+.029,y,z),(.012,.019,.019),brass)
+            ball("Ladder","Axle",(x,y-.029,z),(.019,.012,.019),brass) if label=="Roller" else ball("Ladder","Axle",(x+.029,y,z),(.012,.019,.019),brass)
         tb("Ladder","RailHook",[(x,yy(2.13),2.13),(x,-.268,2.24),(x,-.255,2.30),(x,-.21,2.318),(x,-.159,2.29)],.012,iron)
         bx("Ladder","WheelFork",(x,yy(.10),.108),(.075,.08,.082),iron,.005)
     for i in range(9):
@@ -309,7 +312,7 @@ def cabinet():
         for z in [.38,1.68]:
             bx(g,"HingeLeaf",(side*.595,-.306,z),(.06,.027,.10),iron,.004)
             bx("Static","HingeMount",(side*.645,-.302,z),(.048,.025,.10),iron,.004)
-            turn("Static","HingePin",(side*.615,-.32,z-.055),[(.012,0),(.018,.01),(.018,.10),(.012,.11)],iron,20)
+            turn("Static","HingePin",(side*.610,-.302,z-.055),[(.012,0),(.018,.01),(.018,.10),(.012,.11)],iron,20)
         for z in [.47,1.36]:
             # Inner face is also framed; avoid a raw slab when opened.
             tb(g,"InnerPanel",[(x-.22,-.247,z-.30),(x+.22,-.247,z-.30),(x+.22,-.247,z+.30),(x-.22,-.247,z+.30)],.006,trim,True)
@@ -499,6 +502,21 @@ def group_export(key,name,fn,placement):
     scene.render.filepath=str(d/"front.png");bpy.ops.render.render(write_still=True)
     cam.location=center+Vector((-s*1.5,s*2.7,s*.9));cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler();scene.render.filepath=str(d/"back.png");bpy.ops.render.render(write_still=True)
     cam.location=center+Vector((s*1.7,-s*.6,s*.7));cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler();scene.render.filepath=str(d/"side.png");bpy.ops.render.render(write_still=True)
+    old={o:o.matrix_world.copy() for o in final}
+    def move(group,pivot,axis,angle):
+        d=Matrix.Translation(Vector(pivot))@Matrix.Rotation(angle,4,axis)@Matrix.Translation(-Vector(pivot))
+        for o in final:
+            if o.get("group")==group:o.matrix_world=d@old[o]
+    if key=="06":move("Cover",(-.53/3,-.105/3,2.81/3),'Y',-math.radians(168))
+    elif key=="07":
+        for o in final:
+            if o.get("group")=="Ladder":o.location.x+=1.42/3
+    elif key=="08":
+        move("DoorL",(-.61,-.302,0),'Z',-math.radians(95));move("DoorR",(.61,-.302,0),'Z',math.radians(95))
+    elif key=="09":move("Hatch",(-.22,-.17,0),'Z',-math.radians(95))
+    elif key=="10":move("Guard",(-.53,-.42,0),'Z',-math.radians(95))
+    cam.location=center+Vector((s*1.4,-s*2.7,s*1.1));cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler();cam.data.ortho_scale=s*1.65
+    scene.render.filepath=str(d/"open.png");bpy.ops.render.render(write_still=True)
     return {"name":name,"placement":placement,"chunks":manifest}
 all_specs={}
 for key,name,fn,pos in [("06","Mesa",desk,[-9,0,5]),("07","Escada",ladder,[0,0,12]),("08","Armario",cabinet,[9,0,5]),("09","Relogio",clock,[-12,0,-4]),("10","Lareira",fireplace,[10,0,12])]:
