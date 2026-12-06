@@ -23,7 +23,7 @@ def maps(asset):
 sources={a:maps(a) for a in ["fine_grained_wood","wood_table_worn","brown_leather","leather_red_02","dark_wood"]}
 # Artistic grading of real scanned color maps, keeping the originals untouched.
 from PIL import Image
-for a, factors in {"fine_grained_wood":(.67,.56,.47),"wood_table_worn":(.73,.62,.52),"brown_leather":(.76,.65,.53),"leather_red_02":(.75,.39,.43)}.items():
+for a, factors in {"fine_grained_wood":(.67,.56,.47),"wood_table_worn":(.73,.62,.52),"brown_leather":(.76,.65,.53),"leather_red_02":(.74,.37,.43),"dark_wood":(.56,.51,.43)}.items():
     p=pathlib.Path(sources[a]["color"]); im=Image.open(p).convert("RGB")
     bands=[b.point([round(i*k) for i in range(256)]) for b,k in zip(im.split(),factors)]
     q=p.with_name(p.stem+"_graded.jpg"); Image.merge("RGB",bands).save(q,quality=95)
@@ -93,7 +93,7 @@ def orb(n,p,s,m):
     for q in o.data.polygons:q.use_smooth=True
     return o
 def tube(n,pts,r,m,cyclic=False):
-    d=bpy.data.curves.new(n,"CURVE");d.dimensions="3D";d.resolution_u=12;d.bevel_depth=r;d.bevel_resolution=3
+    d=bpy.data.curves.new(n,"CURVE");d.dimensions="3D";d.resolution_u=12;d.bevel_depth=r;d.bevel_resolution=(1 if r<.006 else 3);d.use_fill_caps=True
     sp=d.splines.new("POLY");sp.points.add(len(pts)-1)
     for v,p in zip(sp.points,pts):v.co=(*p,1)
     sp.use_cyclic_u=cyclic
@@ -296,7 +296,7 @@ def ringmesh(n,rings,m,soft=True):
             uvdata[li].uv=xy
     return o
 def smoothbox(n,p,s,m,w=.015):
-    o=box(n,p,s,m,w)
+    o=box(n,p,s,m,min(w,min(s)*.28))
     for f in o.data.polygons:f.use_smooth=True
     return o
 def rounded_profile(n,center,levels,m,power=.38,N=64):
@@ -351,16 +351,16 @@ def book(x,y,z,w,h,d,k,matl):
     pre="Book_%03d_"%k
     smoothbox(pre+"Pages",(x,y+.007,z+h*.5),(w*.83,d*.91,h*.95),paper,.002)
     for q in [-1,1]:smoothbox(pre+"Cover",(x+q*w*.455,y,z+h*.5),(w*.09,d,h),matl,.003)
-    N=24
+    N=16
     # single convex rounded spine, with the ends fitted to the leather covers.
     rings=[]
-    for j in range(9):
-        zz=z+.002+(h-.004)*j/8
+    for j in range(2):
+        zz=z+.002+(h-.004)*j
         rings.append([(x+w*.50*cos(2*pi*i/N),y-d*.48+w*.24*sin(2*pi*i/N),zz) for i in range(N)])
     ringmesh(pre+"Spine",rings,matl)
     for f in ([.18,.78] if k%3 else [.12,.3,.7,.88]):
         zz=z+h*f
-        tube(pre+"Spine_RaisedBand",[(x+w*.48*cos(pi+i*pi/20),y-d*.48+w*.25*sin(pi+i*pi/20),zz) for i in range(21)],.0025,brass if k%4!=1 else matl)
+        tube(pre+"Spine_RaisedBand",[(x+w*.48*cos(pi+i*pi/10),y-d*.48+w*.25*sin(pi+i*pi/10),zz) for i in range(11)],.0025,brass if k%4!=1 else matl)
     if k%3!=1:
         smoothbox(pre+"Title_Label",(x,y-d*.48-w*.245-.001,z+h*.61),(w*.62,.002,h*.15),brown if matl==leather else leather,.001)
         for i in range(2+(k%2)):
@@ -492,13 +492,13 @@ def chair():
             rings.append(forcap)
         ringmesh("Arm_Continuous",rings,burgundy)
         # front rolled rim is integrated in mesh; piping at the contact surface
-        for j in range(7):
-            zz=.422+j*.033
-            orb("Front_Nailhead",(sign*.346,-.379,zz),(.005,.003,.005),brass)
+        for j in range(3):
+            zz=.505+j*.025
+            orb("Front_Nailhead",(sign*.3315,-.378,zz),(.004,.003,.004),brass)
     marker("SEAT",(0,-.04,.535));marker("PLAYER_APPROACH",(0,-.85,0))
 def candle():
     # Single rotational shell with sculpted asymmetric drips integrated into radius field.
-    N=144;M=100;z0=.061;H=.218
+    N=96;M=66;z0=.061;H=.218
     drips=[(.2,.11,.010,.105),(1.62,.155,.008,.12),(3.15,.085,.014,.10),(4.55,.13,.009,.14),(5.46,.058,.007,.08)]
     def ad(a,b):return math.atan2(sin(a-b),cos(a-b))
     def rim(a):return .0035*sin(5*a)+.0025*cos(3*a+.9)+.004*sin(2*a+.3)
@@ -517,7 +517,7 @@ def candle():
                 if d>-.045:
                     start=max(0,min(1,(d+.045)/.065));start=start*start*(3-2*start)
                     bulb=.55+.45*math.exp(-((d-.035)/.055)**2)
-                    r+=amp*math.exp(-(ad(a,ca)/width)**2)*start*bulb
+                    r+=amp*math.exp(-(ad(a,ca+.10*sin(5*t+ca))/width)**2)*start*bulb
             if j<4:r*=.96+.04*j/4
             row.append((r*cos(a),r*sin(a),z))
         rings.append(row)
@@ -529,7 +529,7 @@ def candle():
     lathe("Brass_Drip_Tray",(0,0,0),[(.073,0),(.095,.004),(.114,.010),(.127,.017),(.132,.025),(.132,.033),(.128,.038),(.122,.037),(.117,.027),(.100,.022),(.079,.023),(.060,.026),(.047,.028)],brass,96)
     lathe("Holder_Socket",(0,0,.024),[(.068,0),(.070,.006),(.056,.014),(.054,.032),(.060,.04),(.060,.047),(.050,.047),(.047,.035),(.047,.009)],brass,64)
     # Hand grip joins tray in two places.
-    tube("Holder_Handle",[(.111+.065*sin(pi*i/36),0,.023+.060*sin(pi*i/36)+.006*i/36) for i in range(37)],.009,brass)
+    tube("Holder_Handle",[(.123*(1-t)+.056*t+.075*sin(pi*t),0,.027+.036*t+.043*sin(pi*t)) for t in [i/48 for i in range(49)]],.009,brass)
     for z,r in [(.032,.127),(.065,.058)]:
         tube("Holder_Incised_Rim",[(r*cos(2*pi*i/120),r*sin(2*pi*i/120),z) for i in range(120)],.0015,iron,True)
     tube("Wick",[(0,0,.255),(.002,0,.274),(.004,.002,.292),(.008,.003,.302)],.0026,wick)
@@ -565,27 +565,58 @@ def counter():
     smoothbox("Rear_Upper_Rail",(0,.326,.931),(1.64,.08,.078),wood,.008)
     smoothbox("Rear_Lower_Rail",(0,.326,.704),(1.64,.08,.050),wood,.008)
     smoothbox("Rear_Center_Stile",(0,.326,.817),(.073,.08,.20),wood,.006)
-    for n,x in enumerate([-.435,.435],1):
+    for n,x in enumerate([-.422,.422],1):
         p="Drawer_%d_"%n
         # drawer face fitted into actual frame; hollow interior, five structural walls
-        smoothbox(p+"Front",(x,.363,.817),(.792,.052,.174),wood,.009)
-        smoothbox(p+"Bottom",(x,.075,.748),(.756,.49,.025),wood,.004)
-        for q in [-1,1]:smoothbox(p+"Side",(x+q*.363,.075,.806),(.027,.49,.13),wood,.004)
-        smoothbox(p+"Back",(x,-.158,.806),(.73,.025,.13),wood,.004)
+        smoothbox(p+"Front",(x,.363,.817),(.764,.052,.174),wood,.009)
+        smoothbox(p+"Bottom",(x,.075,.748),(.730,.49,.025),wood,.004)
+        for q in [-1,1]:smoothbox(p+"Side",(x+q*.351,.075,.806),(.027,.49,.13),wood,.004)
+        smoothbox(p+"Back",(x,-.158,.806),(.705,.025,.13),wood,.004)
         for k in [-1,1]:orb(p+"HandleMount",(x+k*.076,.392,.817),(.018,.009,.018),brass)
         tube(p+"Pull",[(x-.076,.397,.817),(x-.076,.423,.817),(x+.076,.423,.817),(x+.076,.397,.817)],.010,brass)
         marker("DRAWER_%d_GRIP"%n,(x,.423,.817))
     smoothbox("Rear_Shelf",(0,.015,.365),(1.65,.62,.055),wood,.008)
     smoothbox("Shelf_Front_Edge",(0,.32,.365),(1.65,.035,.067),trim,.006)
-    marker("DRAWER_LEFT_GRIP",(-.435,.423,.817));marker("DRAWER_RIGHT_GRIP",(.435,.423,.817))
+    marker("DRAWER_LEFT_GRIP",(-.422,.423,.817));marker("DRAWER_RIGHT_GRIP",(.422,.423,.817))
 
 def camera_at(p,target):
     bpy.ops.object.camera_add(location=p);o=bpy.context.object;o.rotation_euler=(Vector(target)-o.location).to_track_quat("-Z","Y").to_euler();o.data.type="ORTHO";bpy.context.scene.camera=o;return o
 def light(p,target,power,size,color):
     bpy.ops.object.light_add(type="AREA",location=p);o=bpy.context.object;o.rotation_euler=(Vector(target)-o.location).to_track_quat("-Z","Y").to_euler();o.data.energy=power;o.data.shape="DISK";o.data.size=size;o.data.color=color
+
+def fix_mesh(o):
+    import bmesh
+    bm=bmesh.new();bm.from_mesh(o.data)
+    if bm.verts:
+        bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=1e-7)
+        bmesh.ops.dissolve_degenerate(bm,edges=list(bm.edges),dist=1e-7)
+        boundary=[e for e in bm.edges if e.is_boundary]
+        if boundary:bmesh.ops.holes_fill(bm,edges=boundary,sides=0)
+        bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    bm.to_mesh(o.data);bm.free();o.data.update()
+    # Real wood scan is horizontal; align grain to each actual board's longest dimension.
+    if not any(m and m.name in ("Dark scanned hardwood","Dark satin hardwood","Dark endgrain") for m in o.data.materials):return
+    uvdata=o.data.uv_layers.active.data if o.data.uv_layers.active else o.data.uv_layers.new(name="UVMap").data
+    if o.name.startswith("Frame_Continuous"):
+        for l in uvdata:
+            u,v=l.uv;l.uv=(v*5.5,u*.45)
+        return
+    dims=[max(v.co[a] for v in o.data.vertices)-min(v.co[a] for v in o.data.vertices) for a in range(3)]
+    major=max(range(3),key=lambda a:dims[a])
+    offset=(sum(ord(c) for c in o.name)%79)/97
+    for p in o.data.polygons:
+        normal=max(range(3),key=lambda a:abs(p.normal[a]))
+        axes=[a for a in range(3) if a!=normal]
+        u=major if major in axes else max(axes,key=lambda a:dims[a])
+        v=next(a for a in axes if a!=u)
+        for li in p.loop_indices:
+            co=o.data.vertices[o.data.loops[li].vertex_index].co
+            uvdata[li].uv=(co[u]/.8+offset,co[v]/.38+offset*.3)
+
 def export(name,fn):
     reset();fn();objects=list(bpy.context.scene.objects);d=ROOT/name;d.mkdir(exist_ok=True)
     meshobjs=[o for o in objects if o.type=="MESH"]
+    for o in meshobjs:fix_mesh(o)
     # Normalize normals on closed custom meshes and keep components named for editing.
     bpy.ops.object.select_all(action="DESELECT")
     for o in meshobjs:o.select_set(True)
@@ -616,8 +647,8 @@ def export(name,fn):
     light(center+Vector((s,-s*2,s*2.1)),center,350*s*s,s*1.6,(1,.80,.60))
     light(center+Vector((-s*1.6,-s*.7,s)),center,220*s*s,s*1.1,(.76,.85,1))
     light(center+Vector((s*.8,s*1.5,s*1.6)),center,380*s*s,s,(1,.67,.42))
-    scene=bpy.context.scene;scene.render.engine="CYCLES";scene.cycles.samples=40;scene.cycles.use_denoising=True
-    scene.world.color=(.085,.085,.085);scene.render.resolution_x=800;scene.render.resolution_y=800;scene.render.resolution_percentage=100
+    scene=bpy.context.scene;scene.render.engine="CYCLES";scene.cycles.samples=32;scene.cycles.use_denoising=True
+    scene.world.color=(.06,.06,.06);scene.view_settings.exposure=-.25;scene.render.resolution_x=768;scene.render.resolution_y=768;scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG";scene.render.filepath=str(d/"front.png");bpy.ops.render.render(write_still=True)
     cam.location=center+Vector((-s*1.45,s*2.6,s*.9));cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler()
     scene.render.filepath=str(d/"back.png");bpy.ops.render.render(write_still=True)
