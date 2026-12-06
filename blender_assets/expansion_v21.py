@@ -251,7 +251,9 @@ def ladder():
         bx("Static","Base",(x,.16,.085),(.21,.43,.17),trim,.016)
     bx("Static","Back",(0,.30,1.25),(1.68,.06,2.44),wood,.008)
     for x in [-.69,.69]:bx("Static","RearStile",(x,.333,1.25),(.10,.045,2.39),trim,.007)
-    for z in [.16,1.23,2.34]:bx("Static","RearRail",(0,.333,z),(1.48,.045,.085),trim,.007)
+    for z in [.16,1.23,2.34]:
+        bx("Static","RearRail",(0,.333,z),(1.48,.045,.085),trim,.005)
+        for x in [-.69,.69]:bx("Static","RearJoineryBlock",(x,.347,z),(.11,.027,.095),trim,.004)
     for i in range(8):bx("Static","BackBoard",(i*.20-.70,.318,1.25),(.198,.018,2.34),wood,.0015)
     for z in [.14,.68,1.22,1.76,2.30]:
         bx("Static","Shelf",(0,.13,z),(1.69,.38,.08),topwood,.012)
@@ -291,7 +293,9 @@ def cabinet():
     bx("Static","Back",(0,.235,1.02),(1.32,.055,1.95),wood,.01)
     for i in range(7):bx("Static","RearBoard",(i*.18-.54,.264,1.02),(.178,.018,1.84),wood,.0015)
     for x in [-.60,.60]:bx("Static","RearStile",(x,.282,1.02),(.09,.044,1.92),trim,.008)
-    for z in [.14,1.03,1.91]:bx("Static","RearCrossrail",(0,.282,z),(1.28,.044,.085),trim,.008)
+    for z in [.14,1.03,1.91]:
+        bx("Static","RearCrossrail",(0,.282,z),(1.28,.044,.085),trim,.005)
+        for x in [-.60,.60]:bx("Static","RearJoineryBlock",(x,.296,z),(.10,.028,.095),trim,.004)
     for x in [-.66,.66]:
         bx("Static","Side",(x,0,1.02),(.11,.49,1.95),wood,.017)
         bx("Static","Pilaster",(x,-.258,1.02),(.10,.06,1.84),trim,.012)
@@ -381,7 +385,7 @@ def fireplace():
     bx("Static","Back",(0,.28,.90),(1.88,.18,1.52),stone,.008)
     bx("Static","FireboxLiner",(0,.177,.82),(1.18,.027,1.25),soot,.004)
     for x in [-.575,.575]:bx("Static","SideLiner",(x,.02,.68),(.028,.31,.98),soot,.003)
-    bx("Static","RearUpperFill",(0,.26,1.57),(1.88,.19,.22),stone,.007)
+    bx("Static","RearUpperFill",(0,.28,1.57),(1.91,.19,.22),stone,.006)
     for z in [.38,.67,.96,1.25,1.54]:
         bx("Static","RearMortarJoint",(0,.372,z),(1.85,.005,.008),soot,.001)
         for x in [-.46,.46]:bx("Static","RearVerticalJoint",(x,.372,z-.14),(.008,.005,.27),soot,.001)
@@ -404,6 +408,7 @@ def fireplace():
         pts += [(inner*cos(i*pi/48),.81+inner*sin(i*pi/48)) for i in range(1,25)]
         ex("Static","SpandrelFill",[(sign*x,z) for x,z in pts],.005,.35,stone,.003)
     for x in [-.77,.77]:
+        bx("Static","UpperSideClosure",(x,.055,1.535),(.38,.55,.19),stone,.006)
         bx("Static","ColumnCapital",(x,-.28,1.23),(.25,.19,.11),stone,.008)
     bx("Static","MantelBeam",(0,.01,1.68),(1.98,.66,.17),stone,.024)
     bx("Static","MantelShelf",(0,-.02,1.80),(2.12,.78,.12),stone,.035)
@@ -497,11 +502,12 @@ def group_export(key,name,fn,placement):
     light(center+Vector((s,-s*2,s*2)),center,380*s*s,s*1.5,(1,.86,.7))
     light(center+Vector((-s*1.5,-s*.5,s)),center,250*s*s,s*1.2,(.78,.87,1))
     light(center+Vector((s*.6,s*1.5,s*1.6)),center,350*s*s,s,(1,.71,.45))
-    scene=bpy.context.scene;scene.render.engine="CYCLES";scene.cycles.samples=28;scene.cycles.use_denoising=True;scene.world.color=(.08,.08,.08)
-    scene.render.resolution_x=800;scene.render.resolution_y=800;scene.render.resolution_percentage=100;scene.render.image_settings.file_format="PNG"
+    scene=bpy.context.scene;scene.render.engine="CYCLES";scene.cycles.samples=20;scene.cycles.use_denoising=True;scene.world.color=(.08,.08,.08)
+    scene.render.resolution_x=720;scene.render.resolution_y=720;scene.render.resolution_percentage=100;scene.render.image_settings.file_format="PNG"
     scene.render.filepath=str(d/"front.png");bpy.ops.render.render(write_still=True)
     cam.location=center+Vector((-s*1.5,s*2.7,s*.9));cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler();scene.render.filepath=str(d/"back.png");bpy.ops.render.render(write_still=True)
     cam.location=center+Vector((s*1.7,-s*.6,s*.7));cam.rotation_euler=(center-cam.location).to_track_quat("-Z","Y").to_euler();scene.render.filepath=str(d/"side.png");bpy.ops.render.render(write_still=True)
+    bpy.context.view_layer.update()
     old={o:o.matrix_world.copy() for o in final}
     def move(group,pivot,axis,angle):
         d=Matrix.Translation(Vector(pivot))@Matrix.Rotation(angle,4,axis)@Matrix.Translation(-Vector(pivot))
