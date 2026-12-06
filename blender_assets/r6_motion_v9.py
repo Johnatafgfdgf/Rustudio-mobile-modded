@@ -81,7 +81,13 @@ bpy.ops.wm.save_as_mainfile(filepath=str((OUT/"R6_Motor6D_Motion.blend").resolve
 # Render the actual keyed standard R6 poses in Blender (without the runtime contact correction).
 # Contact targets and furniture are represented separately in the runtime geometry tests.
 bpy.ops.object.camera_add(location=(9,-12,7));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,2.5))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.type='ORTHO';cam.data.ortho_scale=6.5;scene.camera=cam
-scene.render.engine='BLENDER_WORKBENCH';scene.display.shading.light='STUDIO';scene.display.shading.color_type='MATERIAL';scene.display.shading.show_shadows=True;scene.display.shading.show_cavity=True;scene.display.shading.background_type='WORLD';scene.world.color=(.15,.15,.15)
+scene.render.engine='CYCLES';scene.cycles.samples=6;scene.cycles.use_denoising=True;scene.world.color=(.3,.3,.3)
+for loc,power,col in [((4,-4,7),700,(1,.87,.72)),((-4,4,6),650,(.78,.88,1))]:
+    bpy.ops.object.light_add(type='AREA',location=loc);l=bpy.context.object;l.rotation_euler=(Vector((0,0,2.5))-l.location).to_track_quat('-Z','Y').to_euler();l.data.energy=power;l.data.size=5;l.data.color=col
+for o in bpy.context.scene.objects:
+    if o.type=='MESH' and o.data.materials:
+        m=o.data.materials[0];m.use_nodes=True;m.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=m.diffuse_color
+
 scene.render.resolution_x=320;scene.render.resolution_y=320;scene.render.resolution_percentage=100;scene.render.image_settings.file_format='PNG'
 for name in ["door_pull","drawer_open","sit","stand","blow","book"]:
     rig.animation_data.action=acts[name]
