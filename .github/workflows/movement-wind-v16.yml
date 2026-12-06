@@ -1,0 +1,76 @@
+name: Movement V16 wind preview
+on:
+  push:
+    branches: [movement-wind-v16]
+    paths: ['.github/workflows/movement-wind-v16.yml']
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y blender
+      - name: Render irregular tapered wind ribbons
+        run: |
+          mkdir -p wind-preview
+          cat > /tmp/wind.py <<'PY'
+          import bpy, math
+          from mathutils import Vector
+          from pathlib import Path
+          out=Path.cwd()/'wind-preview'
+          bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+          s=bpy.context.scene
+          s.render.engine='BLENDER_EEVEE' if bpy.app.version < (4,2,0) else 'BLENDER_EEVEE_NEXT'
+          s.render.resolution_x=800;s.render.resolution_y=500;s.render.resolution_percentage=100
+          if hasattr(s,'eevee'): s.eevee.taa_render_samples=16
+          def mat(name,c,emission=False):
+              m=bpy.data.materials.new(name);m.diffuse_color=(*c,1);m.use_nodes=True
+              b=m.node_tree.nodes.get('Principled BSDF');b.inputs['Base Color'].default_value=(*c,1)
+              if emission: 
+                  k='Emission Color' if 'Emission Color' in b.inputs else 'Emission'
+                  b.inputs[k].default_value=(*c,1);b.inputs['Emission Strength'].default_value=.25
+              return m
+          floor=mat('Ground',(.13,.18,.23));body=mat('R6 proxy',(.18,.36,.51));wind=mat('Wind',(.80,.92,1),True)
+          def cube(n,p,size,m):
+              bpy.ops.mesh.primitive_cube_add(size=1,location=p);o=bpy.context.object;o.name=n;o.dimensions=size;o.data.materials.append(m);return o
+          cube('ground',(0,0,-.18),(40,40,.35),floor)
+          proxy=[cube('torso',(0,0,3),(2,1,2),body),cube('head',(0,0,4.5),(1.1,1,1),body)]
+          for x in [-1.5,1.5]: proxy.append(cube('arm',(x,0,3),(1,1,2),body))
+          for x in [-.5,.5]: proxy.append(cube('leg',(x,0,1),(1,1,2),body))
+          wall=cube('5.545 stud obstacle',(0,2,2.7725),(6,2,5.545),floor);wall.hide_render=True
+          bpy.ops.object.camera_add(location=(9,-13,8));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,2.7))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.type='ORTHO';cam.data.ortho_scale=11;s.camera=cam
+          bpy.ops.object.light_add(type='AREA',location=(3,-5,10));bpy.context.object.data.energy=1800;bpy.context.object.data.size=9
+          s.world.color=(.24,.24,.24)
+          def hash01(v):return (math.sin(v*78.233+19.19)*43758.5453)%1
+          def ribbon(a,b,bend,w):
+              delta=b-a;side=Vector((1,0,0));verts=[];faces=[]
+              for j in range(25):
+                  t=j/24;p=a+delta*t+bend*(4*t*(1-t))
+                  width=w*(.08+.92*math.sin(math.pi*t)**.8)
+                  tangent=delta+bend*(4-8*t);across=tangent.cross(cam.location-p).normalized()
+                  verts.extend([p-across*width*.5,p+across*width*.5])
+                  if j:faces.append((2*j-2,2*j-1,2*j+1,2*j))
+              mesh=bpy.data.meshes.new('Tapered wind');mesh.from_pydata(verts,[],faces);mesh.update();o=bpy.data.objects.new('Gust',mesh);s.collection.objects.link(o);o.data.materials.append(wind);return o
+          for mode in ['dash','vault','boost']:
+              gusts=[];wall.hide_render=mode=='dash'
+              for o in proxy:o.location.z+=6 if mode=='vault' else -6 if mode=='boost' else 0
+              origin=Vector((0,0,8.5 if mode=='vault' else 3))
+              direction=Vector((0,0,1)) if mode=='boost' else Vector((0,1,0))
+              side=Vector((1,0,0));up=Vector((0,1,0)) if mode=='boost' else Vector((0,0,1))
+              for i in range(1,7):
+                  r=lambda k:hash01(31+i*13+k*9)
+                  x=(r(1)-.5)*2.8;z=(r(2)-.5)*1.1
+                  a=origin+side*x+up*z-direction*(r(3)*.55)
+                  b=a-direction*(2.6*(.55+.9*r(4)))+side*((r(5)-.5)*.9)+up*((r(6)-.5)*.8)
+                  bend=side*((r(7)-.5)*.9)+up*((r(8)-.5)*.85)
+                  gusts.append(ribbon(a,b,bend,.24*(.55+.9*r(9))))
+              cam.rotation_euler=(Vector((0,0,5 if mode=='vault' else 2.7))-cam.location).to_track_quat('-Z','Y').to_euler()
+              s.render.filepath=str(out/(mode+'.png'));bpy.ops.render.render(write_still=True)
+              for o in gusts:bpy.data.objects.remove(o,do_unlink=True)
+          bpy.ops.wm.save_as_mainfile(filepath=str(out/'wind-preview.blend'))
+          PY
+          blender -b -t 2 -P /tmp/wind.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: movement-wind-preview
+          path: wind-preview/
