@@ -1,0 +1,20 @@
+name: R6 motion V15
+on:
+  push:
+    branches: [blender-headless-test]
+    paths: ['.github/workflows/r6-motion-v15.yml','blender_assets/r6_motion_v15.py']
+permissions:
+  contents: read
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y blender
+      - run: blender -b --factory-startup --python-exit-code 1 --python blender_assets/r6_motion_v15.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r6-motion-v15
+          path: motion_v15/
+          retention-days: 7
