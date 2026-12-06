@@ -109,6 +109,22 @@ def offsets(name,t):
         return [(0,0,0),(0,0,0),(.08+.13*passing,-.03*passing,.025*sin(a)),(-.08-.13*passing,-.03*passing,-.025*sin(a)),(.035+.075*passing,0,0),(-.035-.075*passing,0,0)]
     return [(0,0,0),(0,0,0),(.06+.06*passing,0,.025*sin(a)),(-.06-.06*passing,0,-.025*sin(a)),(.025*passing,0,0),(-.025*passing,0,0)]
 
+# V16.1 ground-aware crouch: reposition the actual R6 side pivot so the
+# upper centre of each leg stays attached to the pelvis as the rigid leg folds.
+def crouch_fk(name,t,body):
+    T=br(*body).transposed() if False else Matrix.Rotation(radians(body[2]),3,'Z')@Matrix.Rotation(radians(body[1]),3,'Y')@Matrix.Rotation(radians(body[0]),3,'X')
+    out=[];low=100
+    for side in [1,-1]:
+        a=cos(2*pi*t)*side if name=="crouch_walk" else .32*side
+        pitch=53+14*a
+        Q=Matrix.Rotation(radians(side*(13+3*(1-a))),3,'Z')@Matrix.Rotation(radians(pitch),3,'X')
+        R=T.transposed()@Q
+        off=Vector((side*.5,-1,.04))-Vector((side,-1,0))+R@Vector((side*.5,0,0))
+        center=Vector((0,3,0))+T@(Vector((side,-1,0))+off)-Q@Vector((side*.5,1,0))
+        bottom=center.y-(abs(Q[1][0])*.5+abs(Q[1][1])+abs(Q[1][2])*.5)
+        low=min(low,bottom);out.append((R,off))
+    return low,out
+
 bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
 arm=bpy.data.armatures.new("R6 standard six Motor6D");rig=bpy.data.objects.new("R6 standard block character",arm);bpy.context.collection.objects.link(rig);bpy.context.view_layer.objects.active=rig;rig.select_set(True);bpy.ops.object.mode_set(mode='EDIT')
 joints={"Body":((0,3,0),None),"Neck":((0,4,0),"Body"),"R":((1,3.5,0),"Body"),"L":((-1,3.5,0),"Body"),"RHip":((.5,2,0),"Body"),"LHip":((-.5,2,0),"Body")}
@@ -133,10 +149,15 @@ for name,keys in clips.items():
     for p in rig.pose.bones:p.rotation_mode='QUATERNION';p.rotation_quaternion=(1,0,0,0);p.location=(0,0,0)
     for vals in keys:
         t,b,y,r,n,ar,al,hr,hl,rr,rl,d,g,h=vals;frame=1+round(t*60)
+        if name.startswith('crouch'):d,crouch=crouch_fk(name,t,(b,y,r))
         for k,val in zip(channels,(d,g,h)):rig[k]=float(val);rig.keyframe_insert(data_path='["'+k+'"]',frame=frame)
         rots={"Body":(b,y,r),"Neck":(n,0,0),"R":(ar,0,rr),"L":(al,0,rl),"RHip":(hr,0,25 if name.startswith("crouch") else 3 if name=="run" else 1.5 if name=="walk" else 0),"LHip":(hl,0,-25 if name.startswith("crouch") else -3 if name=="run" else -1.5 if name=="walk" else 0)}
         for k,xyz in rots.items():
             p=rig.pose.bones[k];p.rotation_quaternion=br(*xyz).to_quaternion();p.location=bv((0,-d,0)) if k=="Body" else bv(offsets(name,t)[list(joints).index(k)])
+            if name.startswith("crouch") and k in ["RHip","LHip"]:
+                ix=0 if k=="RHip" else 1;R,off=crouch[ix]
+                p.rotation_quaternion=(B@R@B.transposed()).to_quaternion()
+                p.location=bv(off)
             p.keyframe_insert(data_path="rotation_quaternion",frame=frame,group=k);p.keyframe_insert(data_path="location",frame=frame,group=k)
     act=rig.animation_data.action;act.name=name;act.use_fake_user=True;acts[name]=act
     try:
@@ -154,7 +175,19 @@ for name,keys in clips.items():
             m=B.transposed()@rig.pose.bones[key].matrix_basis.to_3x3().normalized()@B
             result.extend(round(x,7) for row in m for x in row)
             assert abs(m.determinant()-1)<1e-4
-        result.extend(round(v,7) for xyz in offsets(name,(frame-1)/60) for v in xyz)
+        if name.startswith("crouch"):
+            off=[B.transposed()@rig.pose.bones[k].location if k!="Body" else Vector((0,0,0)) for k in joints]
+            result.extend(round(v,7) for xyz in off for v in xyz)
+            # Recompute exact support from the baked rotations rather than the sparse authored keys.
+            T=Matrix([result[3+i:6+i] for i in [0,3,6]])
+            low=100
+            for k,side in [(4,1),(5,-1)]:
+                R=Matrix([result[3+9*k+i:6+9*k+i] for i in [0,3,6]])
+                Q=T@R;off=Vector(result[57+3*k:60+3*k])
+                center=Vector((0,3,0))+T@(Vector((side,-1,0))+off)-Q@Vector((side*.5,1,0))
+                low=min(low,center.y-(abs(Q[1][0])*.5+abs(Q[1][1])+abs(Q[1][2])*.5))
+            result[0]=round(low,7)
+        else:result.extend(round(v,7) for xyz in offsets(name,(frame-1)/60) for v in xyz)
         assert all(math.isfinite(x) for x in result)
         frames.append(result)
     baked[name]=frames
@@ -178,10 +211,34 @@ for o in bpy.context.scene.objects:
         m=o.data.materials[0];m.use_nodes=True;m.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=m.diffuse_color
 
 scene.render.resolution_x=256;scene.render.resolution_y=256;scene.render.resolution_percentage=100;scene.render.image_settings.file_format='PNG'
+# Render the baked matrices through the canonical R6 Motor6D chain.
+def getrot(row,i):return Matrix([row[3+9*i+j:6+9*i+j] for j in (0,3,6)])
+def offset(row,i):return Vector(row[57+3*i:60+3*i])
+def runtime_pose(row,name,phase):
+    T=getrot(row,0);p=Vector((0,3-row[0],0));poses={"Torso":(p,T)}
+    for name2,i,side in [("Right Arm",2,1),("Left Arm",3,-1),("Right Leg",4,1),("Left Leg",5,-1)]:
+        arm=i<4;Q=T@getrot(row,i)
+        j=Vector((side,.5 if arm else -1,0));pv=Vector((-side*.5 if arm else side*.5,.5 if arm else 1,0))
+        poses[name2]=(p+T@(j+offset(row,i))-Q@pv,Q)
+    Q=T@getrot(row,1);poses["Head"]=(p+T@Vector((0,1,0))+Q@Vector((0,.5,0)),Q)
+    low=min(pos.y-(abs(Q[1][0])*.5+abs(Q[1][1])+abs(Q[1][2])*.5) for label,(pos,Q) in poses.items() if "Leg" in label)
+    flight=.19*abs(sin(2*pi*phase))**6 if name=="run" else 0
+    return {label:(pos+Vector((0,-low+flight,0)),Q) for label,(pos,Q) in poses.items()}
+# Remove preview bone parenting; the editable armature is saved separately above.
+objs={}
+for key,(p,size,label) in parts.items():
+    o=bpy.data.objects[label];o.parent=None;objs[label]=(o,size)
+rig.hide_render=True
+ground=cube("Ground",(0,-.06,0),(200,.12,200),material("Ground",(.12,.12,.12)))
+ground.data.materials[0].use_nodes=True;ground.data.materials[0].node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value=(.12,.12,.12,1)
+cam.location=(8,11,5.5);cam.rotation_euler=(Vector((0,0,2.4))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.ortho_scale=7.1
 for name in ["walk","run","crouch_walk","crouch_idle"]:
-    rig.animation_data.action=acts[name]
     for f in range(1,61,3):
-        scene.frame_set(f);bpy.context.view_layer.update();scene.render.filepath=str((OUT/(name+"_%02d.png"%f)).resolve());bpy.ops.render.render(write_still=True)
+        scene.frame_set(f)
+        for label,(p,Q) in runtime_pose(baked[name][f-1],name,(f-1)/60).items():
+            o,size=objs[label]
+            M=(B@Q@B.transposed()).to_4x4();M.translation=bv(p);o.matrix_world=M@Matrix.Diagonal((size[0],size[2],size[1],1))
+        bpy.context.view_layer.update();scene.render.filepath=str((OUT/(name+"_%02d.png"%f)).resolve());bpy.ops.render.render(write_still=True)
 # Load the actual previous furniture GLBs from the production artifact for a static geometry review.
 import os
 furniture=pathlib.Path("furniture")
