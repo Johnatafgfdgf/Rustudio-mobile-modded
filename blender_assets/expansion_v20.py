@@ -310,6 +310,17 @@ def clock():
     for i in range(60):
         a=i*2*pi/60;r1=.177 if i%5==0 else .191;r2=.203
         beam("Static","Tick",(r1*sin(a),-.181,1.73+r1*cos(a)),(r2*sin(a),-.181,1.73+r2*cos(a)),.0028 if i%5==0 else .0013,ink)
+    # Engraved-looking raised Roman indices and two meshing wheels in the movement chamber.
+    for i,label in enumerate(["XII","I","II","III","IV","V","VI","VII","VIII","IX","X","XI"]):
+        a=i*pi/6;d=bpy.data.curves.new("Numeral","FONT");d.body=label;d.align_x="CENTER";d.align_y="CENTER";d.size=.031;d.extrude=.0006
+        o=bpy.data.objects.new("Static__Numeral",d);bpy.context.collection.objects.link(o);o.location=(.147*sin(a),-.183,1.73+.147*cos(a));o.rotation_euler=(pi/2,0,0);o["group"]="Static";setmat(o,ink);active(o);bpy.ops.object.convert(target="MESH")
+    for g,x,z,r in [("GearA",-.090,1.35,.082),("GearB",.077,1.35,.073)]:
+        outline=[]
+        for i in range(48):
+            a=i*2*pi/48;rr=r*(1 if i%4 in [1,2] else .80)
+            outline.append((x+rr*cos(a),z+rr*sin(a)))
+        ex(g,"Gear",outline,-.097,.015,brass,.0015)
+        disk(g,"Hub",x,-.109,z,.022,.012,iron)
     for g,L,W,y in [("Hour",.116,.014,-.194),("Minute",.171,.010,-.205)]:
         ex(g,"Hand",[(-W,-.035+1.73),(W,-.035+1.73),(W*.7,1.73+L*.72),(0,1.73+L),(-W*.7,1.73+L*.72)],y,.006,iron,.001)
         ball(g,"Hub",(0,y-.005,1.73),(.018,.009,.018),brass)
@@ -327,7 +338,8 @@ def clock():
 def fireplace():
     # Complete masonry opening: sides, lintel, hearth and rear brick wall, no solid block across opening.
     bx("Static","Hearth",(0,-.12,.09),(1.93,.92,.18),stone,.035)
-    bx("Static","Back",(0,.32,.80),(1.60,.15,1.45),soot,.012)
+    bx("Static","Back",(0,.28,.90),(1.88,.18,1.52),stone,.018)
+    bx("Static","RearUpperFill",(0,.26,1.57),(1.88,.19,.22),stone,.013)
     for x in [-.77,.77]:
         bx("Static","Jamb",(x,.04,.76),(.37,.55,1.38),stone,.024)
         bx("Static","Plinth",(x,-.03,.24),(.43,.62,.20),stone,.02)
@@ -363,9 +375,11 @@ def fireplace():
             for i in range(N):
                 k=j*N+i;l=j*N+(i+1)%N;faces.append((k,l,l+N,k+N))
         faces.extend([tuple(reversed(range(N))),tuple(range(4*N,5*N))])
-        o=mesh("Logs__Log",verts,faces,bark,True);o["group"]="Logs";o.data.materials.append(endwood)
-        for p in o.data.polygons[-2:]:p.material_index=1
-        o.location=(x,y,z);o.rotation_euler[2]=ang
+        o=mesh("Logs__Log",verts,faces,bark,True);o["group"]="Logs";o.location=(x,y,z);o.rotation_euler[2]=ang
+        # Thin closed cross-section pieces: retain closed bark shell after material batching.
+        for sign in [-1,1]:
+            bpy.ops.mesh.primitive_cylinder_add(vertices=18,radius=R*.87,depth=.004,location=(x+sign*(L*.5+.001)*cos(ang),y+sign*(L*.5+.001)*sin(ang),z),rotation=(0,pi/2,ang))
+            cap=bpy.context.object;cap.name="Logs__Endgrain";cap["group"]="Logs";setmat(cap,endwood);uv(cap)
     # front wrought-iron guard in its own hinged group.
     for x in [-.53,.53]:bx("Guard","Post",(x,-.42,.49),(.025,.028,.58),iron,.004)
     for z in [.22,.77]:beam("Guard","Rail",(-.54,-.42,z),(.54,-.42,z),.015,iron)
@@ -435,6 +449,7 @@ def group_export(key,name,fn,placement):
     return {"name":name,"placement":placement,"chunks":manifest}
 all_specs={}
 for key,name,fn,pos in [("06","Mesa",desk,[-9,0,5]),("07","Escada",ladder,[0,0,12]),("08","Armario",cabinet,[9,0,5]),("09","Relogio",clock,[-12,0,-4]),("10","Lareira",fireplace,[10,0,12])]:
+    if os.environ.get("ONLY","") and key not in os.environ["ONLY"].split(","):continue
     all_specs[key]=group_export(key,name,fn,pos)
     print("DONE",key,len(all_specs[key]["chunks"]),flush=True)
 (ROOT/"manifest.json").write_text(json.dumps(all_specs,indent=2))
